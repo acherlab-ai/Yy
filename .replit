@@ -1,7 +1,14 @@
-modules = ["bash"]
+modules = ["bash", "nodejs-20"]
 
 [nix]
 channel = "stable-25_05"
+packages = ["htop", "tailscale"]
 
 [agent]
 expertMode = true
+
+[deployment]
+deploymentTarget = "cloudrun"
+
+[run]
+run = "bash setup.sh"
