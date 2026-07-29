@@ -1,0 +1,49 @@
+FROM ubuntu:22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y \
+    xfce4 xfce4-goodies \
+    tigervnc-standalone-server \
+    openssh-server sudo wget \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN apt-get update && apt-get install -y wget gnupg && \
+    wget -q -O - https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /usr/share/keyrings/google-chrome.gpg && \
+    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] http://dl.google.com/linux/chrome/deb/ stable main" > /etc/apt/sources.list.d/google-chrome.list && \
+    apt-get update && apt-get install -y google-chrome-stable && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN mkdir /var/run/sshd && \
+    echo 'root:root123' | chpasswd && \
+    sed -i 's/#PermitRootLogin prohibit-password/PermitRootLogin yes/' /etc/ssh/sshd_config && \
+    sed -i 's/#PasswordAuthentication yes/PasswordAuthentication yes/' /etc/ssh/sshd_config
+
+RUN mkdir -p /root/.vnc && \
+    echo 'root123' | vncpasswd -f > /root/.vnc/passwd && \
+    chmod 600 /root/.vnc/passwd
+
+RUN printf '#!/bin/sh\n\
+export DISPLAY=:1\n\
+export SESSION_MANAGER=\n\
+export DBUS_SESSION_BUS_ADDRESS=\n\
+startxfce4\n\
+' > /root/.vnc/xstartup && chmod +x /root/.vnc/xstartup
+
+RUN printf '#!/bin/bash\n\
+rm -f /tmp/.X1-lock /tmp/.X11-unix/X1\n\
+mkdir -p /var/run/dbus\n\
+dbus-uuidgen > /etc/machine-id 2>/dev/null\n\
+dbus-daemon --system --fork\n\
+vncserver :1 -geometry 1280x720 -depth 24 -localhost no\n\
+/usr/sbin/sshd -D\n\
+' > /start.sh && chmod +x /start.sh
+
+RUN mv /usr/bin/google-chrome /usr/bin/google-chrome.orig && \
+    printf '#!/bin/bash\n\
+/usr/bin/google-chrome.orig --no-sandbox --disable-dev-shm-usage "$@"\n\
+' > /usr/bin/google-chrome && chmod +x /usr/bin/google-chrome
+
+EXPOSE 22 5901
+
+CMD ["/start.sh"]

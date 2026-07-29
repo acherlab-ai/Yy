@@ -1,0 +1,45 @@
+FROM ubuntu:22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y \
+    tigervnc-standalone-server \
+    openssh-server sudo wget gnupg \
+    openbox xdotool python3 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN wget -q -O - https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /usr/share/keyrings/google-chrome.gpg && \
+    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] http://dl.google.com/linux/chrome/deb/ stable main" > /etc/apt/sources.list.d/google-chrome.list && \
+    apt-get update && apt-get install -y google-chrome-stable && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN mkdir /var/run/sshd && \
+    echo 'root:root123' | chpasswd && \
+    sed -i 's/#PermitRootLogin prohibit-password/PermitRootLogin yes/' /etc/ssh/sshd_config && \
+    sed -i 's/#PasswordAuthentication yes/PasswordAuthentication yes/' /etc/ssh/sshd_config
+
+RUN mkdir -p /root/.vnc && \
+    echo 'root123' | vncpasswd -f > /root/.vnc/passwd && \
+    chmod 600 /root/.vnc/passwd
+
+RUN printf '#!/bin/sh\n\
+export DISPLAY=:1\n\
+openbox-session &\n\
+while ! google-chrome --no-sandbox --disable-dev-shm-usage --kiosk 2>/dev/null; do sleep 1; done\n\
+' > /root/.vnc/xstartup && chmod +x /root/.vnc/xstartup
+
+RUN printf '#!/bin/bash\n\
+rm -f /tmp/.X1-lock /tmp/.X11-unix/X1\n\
+mkdir -p /var/run/dbus\n\
+dbus-uuidgen > /etc/machine-id 2>/dev/null\n\
+dbus-daemon --system --fork\n\
+vncserver :1 -geometry 1280x720 -depth 24 -localhost no\n\
+nohup python3 /root/autorefresh.py > /dev/null 2>&1 &\n\
+/usr/sbin/sshd -D\n\
+' > /start.sh && chmod +x /start.sh
+
+RUN printf 'import subprocess, time\nwhile True:\n    try:\n        subprocess.run(["xdotool", "search", "--onlyvisible", "--class", "chrome", "key", "F5"], capture_output=True)\n    except:\n        pass\n    time.sleep(20)\n' > /root/autorefresh.py
+
+EXPOSE 22 5901
+
+CMD ["/start.sh"]
